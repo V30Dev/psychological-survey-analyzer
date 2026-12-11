@@ -25,8 +25,29 @@ SCALE_CONFIG = {
 }
 
 
+def validate_config(config):
+	min_value = config['min_value']
+	max_value = config['max_value']
+	items_amount = len(config['item_columns'])
+	seen = set()	
+
+	for score in config['response_map'].values():
+		if score < min_value or score > max_value:
+			raise ValueError(f"{score} value is not between min and max value ({min_value} - {max_value})")
+
+	for column in config['item_columns']:
+		if column in seen:
+			raise ValueError(f"This item '{column}' appears twice in item_columns")
+		
+		seen.add(column)
+
+	for item in config['reversed_items']:
+		if item < 1 or item > items_amount:
+			raise ValueError(f"Item {item} in reversed_items is out of range (1 - {items_amount})")
+
+
 def reverse_score(value, min_value, max_value):
-	if not min_value <= value <= max_value:
+	if value < min_value or value > max_value:
 		raise ValueError(f"Value {value} is out of range ({min_value}-{max_value})")
 
 	return (max_value + min_value) - value
@@ -40,4 +61,5 @@ def build_column_map(config):
 	return mapped_columns
 
 
-print(build_column_map(SCALE_CONFIG))
+
+validate_config(SCALE_CONFIG)
