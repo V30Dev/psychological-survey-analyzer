@@ -16,12 +16,15 @@ def reverse_score(value, min_value, max_value):
 
 
 def build_column_map(config):
-	return {item: f"item_{index}" for index, item in enumerate(config['item_columns'], start=1) }
+	return {
+		item: f"item_{index}"
+		for index, item in enumerate(config['item_columns'], start=1)
+	}
 
 
 
 def build_normalized_map(config):
-	return {key.lower(): points for key, points in config['response_map'].items() }	
+	return {key.lower(): points for key, points in config['response_map'].items()}
 
 
 
@@ -45,6 +48,44 @@ def normalize_answer(value, normalized_map, config):
 
 
 
+def clean_items(df, item_columns, normalized_map, config):
+	scores = df.copy()
+	scores[item_columns] = float('nan')
+	issues = []
+
+	for column in item_columns:
+		for index, value in df[column].items():
+			if pd.isna(value):
+				continue
+
+			number, status = normalize_answer(value, normalized_map, config)
+			if number is not None:
+				scores.at[index, column] = number
+
+			if status != 'ok':
+				issues.append({
+					'row': index + EXCEL_ROW_OFFSET,
+					'column': column,
+					'value': value,
+					'status': status
+				})
+
+	return scores, issues
+
+
+
+def find_empty_rows(df, item_columns):
+	empty_mask = df[item_columns].isna().all(axis=1)
+	some_empty = df[item_columns].isna().any(axis=1)
+	partial = some_empty & ~empty_mask
+
+	empty_rows = (df.index[empty_mask] + EXCEL_ROW_OFFSET).tolist()
+	partial_rows = (df.index[partial] + EXCEL_ROW_OFFSET).tolist()
+
+	return empty_rows, partial_rows
+
+
+
 def main():
 	validate_config(SCALE_CONFIG)
 	df = pd.read_csv('data/synthetic_responses.csv', dtype=str)
@@ -55,21 +96,7 @@ def main():
 	normalized_map = build_normalized_map(SCALE_CONFIG)
 	item_columns = list(column_map.values())
 
-	empty_rows = df[item_columns].isna().all(axis=1)
-	some_empty = df[item_columns].isna().any(axis=1)
-	partial = some_empty & ~empty_rows
-
-	print(df.index[partial].tolist())
-	print(df.index[empty_rows].tolist())
-
-	print(normalize_answer('Agree', normalized_map, SCALE_CONFIG))
-	print(normalize_answer(' agree ', normalized_map, SCALE_CONFIG))
-	print(normalize_answer('AGREE', normalized_map, SCALE_CONFIG))
-	print(normalize_answer('3', normalized_map, SCALE_CONFIG))
-	print(normalize_answer('5', normalized_map, SCALE_CONFIG))
-	print(normalize_answer('0', normalized_map, SCALE_CONFIG))
-	print(normalize_answer(' 2 ', normalized_map, SCALE_CONFIG))
-	print(normalize_answer('blbla', normalized_map, SCALE_CONFIG))
+	scores, issues = clean_items(df, item_columns, normalized_map, SCALE_CONFIG)
 
 
 
