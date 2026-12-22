@@ -7,14 +7,6 @@ EXCEL_ROW_OFFSET = 2
 
 
 
-def reverse_score(value, min_value, max_value):
-	if value < min_value or value > max_value:
-		raise ValueError(f"Value {value} is out of range ({min_value}-{max_value})")
-
-	return (max_value + min_value) - value
-
-
-
 def build_column_map(config):
 	return {
 		item: f"item_{index}"
@@ -86,6 +78,21 @@ def find_empty_rows(df, item_columns):
 
 
 
+def reverse_items(scores, config):
+	min_value = config['min_value']
+	max_value = config['max_value']
+	reversed_columns = [f"item_{number}" for number in config['reversed_items']]
+
+	for column in reversed_columns:
+		scores[column] = (max_value + min_value) - scores[column]
+
+
+
+def add_total(scores, item_columns):
+	scores['total'] = scores[item_columns].sum(axis=1, min_count=len(item_columns))
+
+
+
 def main():
 	validate_config(SCALE_CONFIG)
 	df = pd.read_csv('data/synthetic_responses.csv', dtype=str)
@@ -97,6 +104,10 @@ def main():
 	item_columns = list(column_map.values())
 
 	scores, issues = clean_items(df, item_columns, normalized_map, SCALE_CONFIG)
+	reverse_items(scores, SCALE_CONFIG)
+	add_total(scores, item_columns)
+
+	print(scores.head(30))
 
 
 
