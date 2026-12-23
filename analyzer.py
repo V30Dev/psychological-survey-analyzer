@@ -4,6 +4,7 @@ from config import validate_config, SCALE_CONFIG
 
 
 EXCEL_ROW_OFFSET = 2
+STATS = ['mean', 'std', 'min', 'max', 'count']
 
 
 
@@ -93,6 +94,11 @@ def add_total(scores, item_columns):
 
 
 
+def describe_scores(complete, group_column):
+	return complete.groupby(group_column)['total'].agg(STATS).round(2)
+
+
+
 def main():
 	validate_config(SCALE_CONFIG)
 	df = pd.read_csv('data/synthetic_responses.csv', dtype=str)
@@ -107,7 +113,21 @@ def main():
 	reverse_items(scores, SCALE_CONFIG)
 	add_total(scores, item_columns)
 
-	print(scores.head(30))
+	valid_mask = scores['total'].notna()
+	invalid_mask = ~valid_mask
+
+	valid_scores = scores[valid_mask].copy()
+	excluded_count = invalid_mask.sum()
+	valid_scores['Semester'] = valid_scores['Semester'].astype(int)
+
+	print(f"Excluded participants: {excluded_count}")
+
+	global_stats = valid_scores['total'].agg(STATS).round(2)
+	stats_by_faculty = describe_scores(valid_scores, 'Faculty')
+	stats_by_semester = describe_scores(valid_scores, 'Semester')
+	print(global_stats)
+	print(stats_by_faculty)
+	print(stats_by_semester)
 
 
 
