@@ -2,6 +2,6 @@ __pycache__/
 .venv/
 .env
 
-
+/output
 notes.md
 playground.py

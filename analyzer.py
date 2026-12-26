@@ -1,4 +1,7 @@
 import pandas as pd
+import matplotlib.pyplot as plt
+from matplotlib.ticker import MaxNLocator
+from pathlib import Path
 
 from config import validate_config, SCALE_CONFIG
 
@@ -99,6 +102,35 @@ def describe_scores(complete, group_column):
 
 
 
+def plot_distribution(scores, config):
+	min_total = config['min_value'] * len(config['item_columns'])
+	max_total = config['max_value'] * len(config['item_columns'])
+
+	fig, ax = plt.subplots()
+	ax.hist(scores['total'], bins=range(min_total, max_total + 2), align='left')
+	ax.yaxis.set_major_locator(MaxNLocator(integer=True))
+	ax.set_title('Total scores')
+	ax.set_xlabel('Total score')
+	ax.set_ylabel('Participants')
+
+	fig.savefig('output/totals.png')
+	plt.close(fig)
+
+
+
+def plot_group_means(stats, column, title, route):
+	fig, ax = plt.subplots()
+	bars = ax.bar(stats[column].index.astype('str'), stats[column].values)
+
+	ax.bar_label(bars)
+	ax.set_title(title)
+	ax.set_ylabel('Average total score')
+
+	fig.savefig(route)
+	plt.close(fig)
+
+
+
 def main():
 	validate_config(SCALE_CONFIG)
 	df = pd.read_csv('data/synthetic_responses.csv', dtype=str)
@@ -128,6 +160,13 @@ def main():
 	print(global_stats)
 	print(stats_by_faculty)
 	print(stats_by_semester)
+
+	output_folder = Path('output')
+	output_folder.mkdir(exist_ok=True)
+
+	plot_distribution(valid_scores, SCALE_CONFIG)
+	plot_group_means(stats_by_faculty, 'mean', 'Mean by Faculty', output_folder/'mean_by_faculty.png')
+	plot_group_means(stats_by_semester, 'mean', 'Mean by Semester', output_folder/'mean_by_semester.png')
 
 
 
