@@ -63,7 +63,8 @@ def clean_items(df, item_columns, normalized_map, config):
 					'row': index + EXCEL_ROW_OFFSET,
 					'column': column,
 					'value': value,
-					'status': status
+					'number': number,
+					'status': status,
 				})
 
 	return scores, issues
@@ -102,7 +103,7 @@ def describe_scores(complete, group_column):
 
 
 
-def plot_distribution(scores, config):
+def plot_distribution(scores, path, config):
 	min_total = config['min_value'] * len(config['item_columns'])
 	max_total = config['max_value'] * len(config['item_columns'])
 
@@ -113,21 +114,62 @@ def plot_distribution(scores, config):
 	ax.set_xlabel('Total score')
 	ax.set_ylabel('Participants')
 
-	fig.savefig('output/totals.png')
+	fig.savefig(path)
 	plt.close(fig)
 
 
 
-def plot_group_means(stats, column, title, route):
+def plot_group_means(stats, column, title, xlabel, path):
 	fig, ax = plt.subplots()
 	bars = ax.bar(stats[column].index.astype('str'), stats[column].values)
 
 	ax.bar_label(bars)
 	ax.set_title(title)
+	ax.set_xlabel(xlabel)
 	ax.set_ylabel('Average total score')
 
-	fig.savefig(route)
+	fig.savefig(path)
 	plt.close(fig)
+
+
+
+def build_validation_report(df, scores, valid_scores, item_columns, issues):
+	lines = []
+	invalid_mask = scores['total'].isna()
+	excluded_count = invalid_mask.sum()
+	empty_rows, partial_rows = find_empty_rows(df, item_columns)
+
+	lines.append('VALIDATION REPORT')
+	lines.append('=================')
+	lines.append(f"Rows in file: {len(df)}")
+	lines.append(f"Participants analyzed: {len(valid_scores)}")
+	lines.append(f"Participants excluded: {excluded_count}")
+	lines.append('')
+
+	empty_join = ', '.join(str(row) for row in empty_rows)
+	partial_join = ', '.join(str(row) for row in partial_rows)
+
+	lines.append(f"Empty rows ({len(empty_rows)}): {empty_join}")
+	lines.append(f"Rows with empty cells ({len(partial_rows)}): {partial_join}")
+	lines.append('')
+
+	fixed_issues = [issue for issue in issues if issue['status'] == 'fixed']
+	fixed_issues = sorted(fixed_issues, key=lambda issue: issue['row'])
+	invalid_values = [issue for issue in issues if issue['status'] == 'invalid']
+	invalid_values = sorted(invalid_values, key=lambda issue: issue['row'])
+
+	
+
+	lines.append(f"Invalid values ({len(invalid_values)}):")
+	for value in invalid_values:
+		lines.append(f"  - Row {value['row']}, {value['column']}: {value['value']!r}")
+
+	lines.append('')
+	lines.append(f"Auto-fixed values ({len(fixed_issues)}):")
+	for fix in fixed_issues:
+		lines.append(f"  - Row {fix['row']}, {fix['column']}: {fix['value']!r} → {fix['number']}")
+
+	return '\n'.join(lines)
 
 
 
@@ -146,27 +188,22 @@ def main():
 	add_total(scores, item_columns)
 
 	valid_mask = scores['total'].notna()
-	invalid_mask = ~valid_mask
-
 	valid_scores = scores[valid_mask].copy()
-	excluded_count = invalid_mask.sum()
+
 	valid_scores['Semester'] = valid_scores['Semester'].astype(int)
 
-	print(f"Excluded participants: {excluded_count}")
-
-	global_stats = valid_scores['total'].agg(STATS).round(2)
 	stats_by_faculty = describe_scores(valid_scores, 'Faculty')
 	stats_by_semester = describe_scores(valid_scores, 'Semester')
-	print(global_stats)
-	print(stats_by_faculty)
-	print(stats_by_semester)
 
 	output_folder = Path('output')
 	output_folder.mkdir(exist_ok=True)
 
-	plot_distribution(valid_scores, SCALE_CONFIG)
-	plot_group_means(stats_by_faculty, 'mean', 'Mean by Faculty', output_folder/'mean_by_faculty.png')
-	plot_group_means(stats_by_semester, 'mean', 'Mean by Semester', output_folder/'mean_by_semester.png')
+	plot_distribution(valid_scores, output_folder / 'totals.png', SCALE_CONFIG)
+	plot_group_means(stats_by_faculty, 'mean', 'Mean by Faculty', 'Faculty', output_folder / 'mean_by_faculty.png')
+	plot_group_means(stats_by_semester, 'mean', 'Mean by Semester', 'Semester', output_folder / 'mean_by_semester.png')
+
+	report = build_validation_report(df, scores, valid_scores, item_columns, issues)
+	print(report)
 
 
 
