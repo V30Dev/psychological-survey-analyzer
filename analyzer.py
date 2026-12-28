@@ -158,8 +158,6 @@ def build_validation_report(df, scores, valid_scores, item_columns, issues):
 	invalid_values = [issue for issue in issues if issue['status'] == 'invalid']
 	invalid_values = sorted(invalid_values, key=lambda issue: issue['row'])
 
-	
-
 	lines.append(f"Invalid values ({len(invalid_values)}):")
 	for value in invalid_values:
 		lines.append(f"  - Row {value['row']}, {value['column']}: {value['value']!r}")
@@ -170,6 +168,26 @@ def build_validation_report(df, scores, valid_scores, item_columns, issues):
 		lines.append(f"  - Row {fix['row']}, {fix['column']}: {fix['value']!r} → {fix['number']}")
 
 	return '\n'.join(lines)
+
+
+
+def build_results(scores, valid_mask):
+	results = scores.copy()
+
+	results['status'] = 'included'
+	results.loc[~valid_mask, 'status'] = 'excluded'
+	results['source_row'] = results.index + EXCEL_ROW_OFFSET
+	results['total'] = results['total'].astype('Int64')
+
+	return results[['source_row', 'Marca temporal', 'Faculty', 'Semester', 'total', 'status']]
+
+
+
+def export_results(results, global_stats, stats_by_faculty, stats_by_semester, output_folder):
+	results.to_csv(output_folder / 'results.csv', index=False, encoding='utf-8-sig')
+	global_stats.to_frame(name='total').to_csv(output_folder / 'stats_global.csv', encoding='utf-8-sig')
+	stats_by_faculty.to_csv(output_folder / 'stats_by_faculty.csv', encoding='utf-8-sig')
+	stats_by_semester.to_csv(output_folder / 'stats_by_semester.csv', encoding='utf-8-sig')
 
 
 
@@ -192,6 +210,7 @@ def main():
 
 	valid_scores['Semester'] = valid_scores['Semester'].astype(int)
 
+	global_stats = valid_scores['total'].agg(STATS).round(2)
 	stats_by_faculty = describe_scores(valid_scores, 'Faculty')
 	stats_by_semester = describe_scores(valid_scores, 'Semester')
 
@@ -204,6 +223,9 @@ def main():
 
 	report = build_validation_report(df, scores, valid_scores, item_columns, issues)
 	print(report)
+
+	results = build_results(scores, valid_mask)
+	export_results(results, global_stats, stats_by_faculty, stats_by_semester, output_folder)
 
 
 
