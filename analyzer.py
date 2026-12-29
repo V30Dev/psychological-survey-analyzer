@@ -1,7 +1,9 @@
-import pandas as pd
+import argparse
+from pathlib import Path
+
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MaxNLocator
-from pathlib import Path
+import pandas as pd
 
 from config import validate_config, SCALE_CONFIG
 
@@ -191,41 +193,99 @@ def export_results(results, global_stats, stats_by_faculty, stats_by_semester, o
 
 
 
-def main():
-	validate_config(SCALE_CONFIG)
-	df = pd.read_csv('data/synthetic_responses.csv', dtype=str)
+def parse_args():
+	parser = argparse.ArgumentParser(description='Analyze psychological survey responses.')
+	parser.add_argument(
+		'csv_path',
+		help='Path to the CSV exported from Google Forms'
+	)
+	parser.add_argument(
+		'--output',
+		default='output',
+		help='Folder where results and charts are saved (default: output)'
+	)
+	return parser.parse_args()
 
-	column_map = build_column_map(SCALE_CONFIG)
+
+
+def load_csv(path):
+	try:
+		return pd.read_csv(path, dtype=str)
+	except FileNotFoundError:
+		print(f"File not found: {path}")
+	except pd.errors.EmptyDataError:
+		print(f"The file is empty: {path}")
+	return None
+
+
+
+def find_missing_columns(df, config):
+	expected = ['Marca temporal', 'Faculty', 'Semester'] + config['item_columns']
+	return sorted(set(expected) - set(df.columns))
+
+
+
+def analyze(df, config):
+	column_map = build_column_map(config)
 	df = df.rename(columns=column_map)
-
-	normalized_map = build_normalized_map(SCALE_CONFIG)
 	item_columns = list(column_map.values())
+	normalized_map = build_normalized_map(config)
 
-	scores, issues = clean_items(df, item_columns, normalized_map, SCALE_CONFIG)
-	reverse_items(scores, SCALE_CONFIG)
+	scores, issues = clean_items(df, item_columns, normalized_map, config)
+	reverse_items(scores, config)
 	add_total(scores, item_columns)
 
 	valid_mask = scores['total'].notna()
 	valid_scores = scores[valid_mask].copy()
 
-	valid_scores['Semester'] = valid_scores['Semester'].astype(int)
+	valid_scores['Semester'] = pd.to_numeric(valid_scores['Semester'], errors='coerce').astype('Int64')
 
 	global_stats = valid_scores['total'].agg(STATS).round(2)
 	stats_by_faculty = describe_scores(valid_scores, 'Faculty')
 	stats_by_semester = describe_scores(valid_scores, 'Semester')
 
-	output_folder = Path('output')
+	report = build_validation_report(df, scores, valid_scores, item_columns, issues)
+	results = build_results(scores, valid_mask)
+
+	return {
+		'report': report,
+		'results': results,
+		'valid_scores': valid_scores,
+		'global_stats': global_stats,
+		'stats_by_faculty': stats_by_faculty,
+		'stats_by_semester': stats_by_semester,
+	}
+
+
+
+def main():
+	validate_config(SCALE_CONFIG)
+
+	args = parse_args()
+	df = load_csv(args.csv_path)
+
+	if df is None:
+		return
+
+	missing = find_missing_columns(df, SCALE_CONFIG)
+
+	if missing:
+		print('Missing columns in the file:')
+		for column in missing:
+			print(f"  - {column}")
+		return
+
+	analysis = analyze(df, SCALE_CONFIG)
+	print(analysis['report'])
+
+	output_folder = Path(args.output)
 	output_folder.mkdir(exist_ok=True)
 
-	plot_distribution(valid_scores, output_folder / 'totals.png', SCALE_CONFIG)
-	plot_group_means(stats_by_faculty, 'mean', 'Mean by Faculty', 'Faculty', output_folder / 'mean_by_faculty.png')
-	plot_group_means(stats_by_semester, 'mean', 'Mean by Semester', 'Semester', output_folder / 'mean_by_semester.png')
+	plot_distribution(analysis['valid_scores'], output_folder / 'totals.png', SCALE_CONFIG)
+	plot_group_means(analysis['stats_by_faculty'], 'mean', 'Mean by Faculty', 'Faculty', output_folder / 'mean_by_faculty.png')
+	plot_group_means(analysis['stats_by_semester'], 'mean', 'Mean by Semester', 'Semester', output_folder / 'mean_by_semester.png')
 
-	report = build_validation_report(df, scores, valid_scores, item_columns, issues)
-	print(report)
-
-	results = build_results(scores, valid_mask)
-	export_results(results, global_stats, stats_by_faculty, stats_by_semester, output_folder)
+	export_results(analysis['results'], analysis['global_stats'], analysis['stats_by_faculty'], analysis['stats_by_semester'], output_folder)
 
 
 
