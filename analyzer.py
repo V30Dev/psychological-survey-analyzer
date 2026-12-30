@@ -105,7 +105,7 @@ def describe_scores(complete, group_column):
 
 
 
-def plot_distribution(scores, path, config):
+def plot_distribution(scores, config):
 	min_total = config['min_value'] * len(config['item_columns'])
 	max_total = config['max_value'] * len(config['item_columns'])
 
@@ -116,12 +116,11 @@ def plot_distribution(scores, path, config):
 	ax.set_xlabel('Total score')
 	ax.set_ylabel('Participants')
 
-	fig.savefig(path)
-	plt.close(fig)
+	return fig
 
 
 
-def plot_group_means(stats, column, title, xlabel, path):
+def plot_group_means(stats, column, title, xlabel):
 	fig, ax = plt.subplots()
 	bars = ax.bar(stats[column].index.astype('str'), stats[column].values)
 
@@ -130,8 +129,7 @@ def plot_group_means(stats, column, title, xlabel, path):
 	ax.set_xlabel(xlabel)
 	ax.set_ylabel('Average total score')
 
-	fig.savefig(path)
-	plt.close(fig)
+	return fig
 
 
 
@@ -237,7 +235,7 @@ def analyze(df, config):
 
 	valid_mask = scores['total'].notna()
 	valid_scores = scores[valid_mask].copy()
-	excluded = (~valid_mask).sum()
+	excluded = int((~valid_mask).sum())
 
 	valid_scores['Semester'] = pd.to_numeric(valid_scores['Semester'], errors='coerce').astype('Int64')
 
@@ -264,6 +262,12 @@ def analyze(df, config):
 
 
 
+def save_figure(fig, path):
+	fig.savefig(path)
+	plt.close(fig)
+
+
+
 def main():
 	validate_config(SCALE_CONFIG)
 
@@ -287,11 +291,31 @@ def main():
 	output_folder = Path(args.output)
 	output_folder.mkdir(exist_ok=True)
 
-	plot_distribution(analysis['valid_scores'], output_folder / 'totals.png', SCALE_CONFIG)
-	plot_group_means(analysis['stats_by_faculty'], 'mean', 'Mean by Faculty', 'Faculty', output_folder / 'mean_by_faculty.png')
-	plot_group_means(analysis['stats_by_semester'], 'mean', 'Mean by Semester', 'Semester', output_folder / 'mean_by_semester.png')
+	fig_distribution = plot_distribution(analysis['valid_scores'], SCALE_CONFIG)
+	fig_faculty_mean = plot_group_means(
+		analysis['stats_by_faculty'],
+		'mean',
+		'Mean by Faculty',
+		'Faculty'
+	)
+	fig_semester_mean = plot_group_means(
+		analysis['stats_by_semester'],
+		'mean',
+		'Mean by Semester',
+		'Semester'
+	)
 
-	export_results(analysis['results'], analysis['global_stats'], analysis['stats_by_faculty'], analysis['stats_by_semester'], output_folder)
+	save_figure(fig_distribution, output_folder / 'totals.png')
+	save_figure(fig_faculty_mean, output_folder / 'mean_by_faculty.png')
+	save_figure(fig_semester_mean, output_folder / 'mean_by_semester.png')
+
+	export_results(
+		analysis['results'],
+		analysis['global_stats'],
+		analysis['stats_by_faculty'],
+		analysis['stats_by_semester'],
+		output_folder
+	)
 
 
 
