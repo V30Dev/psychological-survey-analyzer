@@ -237,6 +237,7 @@ def analyze(df, config):
 
 	valid_mask = scores['total'].notna()
 	valid_scores = scores[valid_mask].copy()
+	excluded = (~valid_mask).sum()
 
 	valid_scores['Semester'] = pd.to_numeric(valid_scores['Semester'], errors='coerce').astype('Int64')
 
@@ -254,6 +255,11 @@ def analyze(df, config):
 		'global_stats': global_stats,
 		'stats_by_faculty': stats_by_faculty,
 		'stats_by_semester': stats_by_semester,
+		'metrics': {
+			'total_rows': len(results),
+			'analyzed': len(valid_scores),
+			'excluded': excluded,
+		},
 	}
 
 
